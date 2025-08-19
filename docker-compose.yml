@@ -1,0 +1,65 @@
+version: '3.8'
+
+services:
+  # PostgreSQL 数据库
+  database:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_DB: aicallcenter
+      POSTGRES_USER: aiuser
+      POSTGRES_PASSWORD: aipassword
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U aiuser -d aicallcenter"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # Flask 后端
+  backend:
+    build: ./backend
+    environment:
+      - FLASK_ENV=production
+      - DATABASE_URL=postgresql://aiuser:aipassword@database:5432/aicallcenter
+      - SECRET_KEY=your-production-secret-key-change-this
+      - JWT_SECRET_KEY=your-production-jwt-secret-change-this
+    volumes:
+      - ./backend/uploads:/app/uploads
+    expose:
+      - "5000"
+    depends_on:
+      database:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # React 前端
+  frontend:
+    build: 
+      context: ./frontend
+      dockerfile: Dockerfile
+      target: production
+    expose:
+      - "80"
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+  # Nginx 反向代理
+  nginx:
+    image: nginx:alpine
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./ssl:/etc/nginx/ssl:ro
+    depends_on:
+      - frontend
+      - backend
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
